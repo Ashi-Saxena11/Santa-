@@ -30,15 +30,10 @@
     <section class="col home-intro" id="intro" aria-labelledby="title" data-confetti-avoid>
       <p class="kicker" data-reveal id="kicker">A VXP · Blocks · Interior Company · Scout · Majestic · Designesto picture · out 25 Dec</p>
       <h1 id="title" data-reveal style="--i:1" data-confetti-avoid>Someone here is already shopping for <em class="serif">you</em>.</h1>
-      <p class="lead" data-reveal style="--i:2">Santa’s on the job. Once every product is in the bag, take your seat.</p>
+      <p class="lead" data-reveal style="--i:2">Santa’s packing the bag. Sign in to put your name in the hat.</p>
 
-      <!-- while Santa works: a progress line; when he's done: the sign-in button -->
       <div class="job" data-reveal style="--i:3">
-        <p class="job-status" id="jobStatus" aria-live="polite">
-          <span class="job-dots" id="jobDots" aria-hidden="true"></span>
-          <span id="jobText">Santa is collecting the products…</span>
-        </p>
-        <button class="btn btn-lg job-cta" type="button" id="openSignin" hidden>
+        <button class="btn btn-lg job-cta in" type="button" id="openSignin">
           Sign in
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 5 7 7-7 7"/></svg>
         </button>
@@ -87,7 +82,6 @@
   </main>
 
   <script type="module">
-    import { mountScene } from '/build/scene.js';
     import { PRODUCTS } from '/js/config.js';
     import { api, session } from '/js/api.js';
     import { wait } from '/js/motion.js';
@@ -102,39 +96,25 @@
     const pname = (x) => (typeof x === 'string' ? x : x.name);
     const N = PRODUCTS.length;
 
-    // ---------- the 3D set ----------
-    const scene = mountScene($('#stage'), {
-      products: PRODUCTS,
-      layout: (w, h) => (w / h > 1.1
-        ? { x: 0.2, y: 0.02, roam: [-0.1, 0.44, -0.36, 0.28] }
-        : { x: 0, y: 0.27, zoom: 1.55, roam: [-0.34, 0.34, 0.06, 0.34] }),
-    });
-    scene.startShowcase();
     watchReveals();
     $('#kicker').textContent = `A ${PRODUCTS.map(pname).join(' · ')} picture · out 25 Dec`;
 
-    // ---------- Santa's progress, then the sign-in button ----------
-    const dots = $('#jobDots'), jobText = $('#jobText'), cta = $('#openSignin'), scn = $('#scn');
-    dots.innerHTML = PRODUCTS.map((p) => `<i style="--c:${p.color || 'var(--red)'}"></i>`).join('');
-    const pips = [...dots.children];
-    let done = false;
-    scene.on('bagged', (n) => {
-      if (done) return;
-      pips.forEach((el, i) => el.classList.toggle('on', i < n));
-      jobText.textContent = n < N ? `${n} of ${N} in the bag…` : 'All in the bag. Now for the reveal…';
-    });
-    const finish = () => {
-      if (done) return;
-      done = true;
-      pips.forEach((el) => el.classList.add('on'));
-      jobText.textContent = 'Job done. Merry Christmas!';
-      scn.textContent = 'SC 02 · MERRY CHRISTMAS';
-      cta.hidden = false;
-      requestAnimationFrame(() => cta.classList.add('in'));
-    };
-    scene.on('finale', finish);
-    // never keep anyone waiting: no WebGL, a slow machine or reduced motion still gets the button
-    setTimeout(finish, reduce ? 1500 : 45000);
+    // ---------- the sign-in button is there from the start; Santa just sets the scene ----------
+    const cta = $('#openSignin'), scn = $('#scn');
+    let scene = null; // the 3D set, once it has loaded
+
+    // ---------- the 3D set loads behind the page (a few MB), never in front of the sign-in button ----------
+    import('/build/scene.js').then(({ mountScene }) => {
+      scene = mountScene($('#stage'), {
+        products: PRODUCTS,
+        intro: false,
+        layout: (w, h) => (w / h > 1.1
+          ? { x: 0.2, y: 0.02, roam: [-0.1, 0.44, -0.36, 0.28] }
+          : { x: 0, y: 0.27, zoom: 1.55, roam: [-0.34, 0.34, 0.06, 0.34] }),
+      });
+      scene.startShowcase();
+      scene.on('finale', () => { scn.textContent = 'SC 02 · MERRY CHRISTMAS'; });
+    }).catch((e) => console.warn('3D scene unavailable', e));
 
     // ---------- the sign-in card swaps in for the intro ----------
     const intro = $('#intro'), seatEl = $('#signin');
@@ -214,19 +194,19 @@
         label.textContent = `Action, ${first}.`;
         btn.classList.add('ok');
         $('#submitIcon').outerHTML = '<svg id="submitIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>';
-        scene.stopShowcase();
-        scene.burst(16);
-        scene.say(`HI ${first.toUpperCase()}`);
+        scene?.stopShowcase();
+        scene?.burst(16);
+        scene?.say(`HI ${first.toUpperCase()}`);
         await wait(2.2);
         root.classList.add('fade-out');   // the letterbox closes like the end of a reel
-        scene.dolly(0, 0.4, -6);
+        scene?.dolly(0, 0.4, -6);
         await wait(0.6);
         location.href = res.user.isAdmin ? '/admin' : '/reveal';
       } catch (err) {
         formErrorText.textContent = err.message;
         formError.hidden = false;
         seat.classList.remove('shake'); void seat.offsetWidth; seat.classList.add('shake');
-        scene.rattle(0.35); setTimeout(() => scene.rattle(0), 450);
+        scene?.rattle(0.35); setTimeout(() => scene?.rattle(0), 450);
         btn.disabled = false;
         label.textContent = 'Take my seat';
         $('#submitIcon').outerHTML = arrowIcon;

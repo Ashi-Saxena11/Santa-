@@ -362,6 +362,7 @@ function Logo({ ctl, product, focusKey }) {
 }
 
 // ---------- the cursor: a kinematic ball + a light streak ----------
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 function Pointer({ ctl }) {
   const ball = useRef();
   const tip = useRef();
@@ -380,9 +381,12 @@ function Pointer({ ctl }) {
       <RigidBody ref={ball} type="kinematicPosition" colliders={false} position={[999, 999, 0]}>
         <BallCollider args={[1.5]} />
       </RigidBody>
-      <Trail width={0.9} length={5} color="#ff8fa3" attenuation={(t) => t * t} decay={1.2}>
-        <mesh ref={tip}><sphereGeometry args={[0.001]} /><meshBasicMaterial transparent opacity={0} /></mesh>
-      </Trail>
+      {/* the light streak follows a mouse; on touch screens it would jump between taps */}
+      {!COARSE && (
+        <Trail width={0.9} length={5} color="#ff8fa3" attenuation={(t) => t * t} decay={1.2}>
+          <mesh ref={tip}><sphereGeometry args={[0.001]} /><meshBasicMaterial transparent opacity={0} /></mesh>
+        </Trail>
+      )}
     </>
   );
 }
@@ -532,11 +536,6 @@ function Santa({ ctl, onReady }) {
       <RigidBody ref={body} type="kinematicPosition" colliders={false}>
         <CapsuleCollider args={[1.0, 1.25]} />
       </RigidBody>
-      {!ctl.reduced && (
-        <Trail width={1.6} length={2.6} color="#ffd27a" attenuation={(w) => w * w * w} decay={2} interval={1}>
-          <mesh ref={tail}><sphereGeometry args={[0.001]} /><meshBasicMaterial transparent opacity={0} /></mesh>
-        </Trail>
-      )}
     </>
   );
 }
@@ -650,7 +649,9 @@ function Pile({ ctl, store }) {
   const pieces = useMemo(() => {
     const bodies = [m.red, m.white, m.black];
     const list = [];
-    const n = small ? { gift: 3, bauble: 4, cane: 2, star: 2 } : { gift: 6, bauble: 7, cane: 3, star: 4 };
+    // phones get a quiet backdrop: a handful of pieces, so the logos and Santa stay the story
+    const phone = innerWidth < 600;
+    const n = phone ? { gift: 2, bauble: 2, cane: 1, star: 1 } : small ? { gift: 3, bauble: 4, cane: 2, star: 2 } : { gift: 6, bauble: 7, cane: 3, star: 4 };
     for (let i = 0; i < n.gift; i++) list.push({ id: 'g' + i, kind: 'gift', body: bodies[i % 3], scale: rand(0.6, 0.95) });
     for (let i = 0; i < n.bauble; i++) list.push({ id: 'b' + i, kind: 'bauble', body: [m.red, m.white, m.black, m.gold][i % 4], scale: rand(0.55, 0.9) });
     for (let i = 0; i < n.cane; i++) list.push({ id: 'c' + i, kind: 'cane', scale: rand(0.7, 1.0) });
@@ -936,7 +937,7 @@ function Celebration({ ctl }) {
   );
 }
 
-function App({ ctl, store, layout, onReady }) {
+function App({ ctl, store, layout, onReady, intro }) {
   const done = useRef(false);
   return (
     <>
@@ -946,13 +947,14 @@ function App({ ctl, store, layout, onReady }) {
         <Projector ctl={ctl} />
       </Canvas>
       <Celebration ctl={ctl} />
-      <Loader done={done} />
+      {intro && <Loader done={done} />}
     </>
   );
 }
 
 // ---------- public API ----------
-export function mountScene(el, { products = [], layout } = {}) {
+// intro: false skips the 0-100 loading curtain, so the page under it is usable at once
+export function mountScene(el, { products = [], layout, intro = true } = {}) {
   const ctl = {
     center: new THREE.Vector3(), santaAt: new THREE.Vector3(), focusAt: new THREE.Vector3(), focusFitW: 8,
     baseZ: 19, dolly: new THREE.Vector3(), pull: 1, rattle: 0, burstId: 0, burstPower: 0, focus: null,
@@ -967,7 +969,7 @@ export function mountScene(el, { products = [], layout } = {}) {
   const store = createStore({ products, extraWords: [] });
   let resolveReady;
   const ready = new Promise((r) => { resolveReady = r; });
-  createRoot(el).render(<App ctl={ctl} store={store} layout={layout} onReady={() => resolveReady()} />);
+  createRoot(el).render(<App ctl={ctl} store={store} layout={layout} intro={intro} onReady={() => resolveReady()} />);
 
   const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
   const clock = () => ctl.now || 0; // the render clock, shared with the sack's wobble

@@ -218,10 +218,24 @@ html.one-screen, html.one-screen body { height: 100%; overflow: hidden; overscro
 .seat-back svg { width: 18px; height: 18px; }
 .seat-back:hover { color: var(--text); }
 
+.job { min-height: 0; }
 @media (max-width: 860px) {
   .home { align-content: end; }
   .home h1 { font-size: clamp(2rem, 8.5vw, 3rem); }
-  .job { min-height: 96px; }
+}
+/* phones: the 3D owns the top of the screen, the words sit on a calm dark fade below it */
+@media (max-width: 600px) {
+  .home::before {
+    content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 58%; z-index: -1; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(14, 9, 16, 0), rgba(14, 9, 16, 0.85) 26%, rgba(14, 9, 16, 0.96));
+  }
+  .home .kicker { display: none; }
+  .home-intro { gap: 16px; }
+  .home h1 { font-size: clamp(1.9rem, 9vw, 2.4rem); line-height: 1.02; }
+  .home .lead { font-size: 1rem; line-height: 1.5; margin: 0; }
+  .job-cta { width: 100%; justify-content: center; }
+  .readouts { gap: 32px; margin: 4px 0 0; }
+  .readouts dd { font-size: 1.15rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .job-cta, .job-cta.in { transition: none; animation: none; transform: none; }

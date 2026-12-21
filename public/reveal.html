@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Secret Santa — Your match</title>
+  <meta name="theme-color" content="#050208" />
+  <link rel="stylesheet" href="/css/app.css" />
+  <link rel="stylesheet" href="/css/film.css" />
+  <style>
+    .reveal-layout { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }
+    .hello { font-weight: 600; color: var(--text-muted); font-size: 0.95rem; padding-right: 6px; }
+    .dock {
+      justify-self: center;
+      width: min(760px, calc(100% - 32px));
+      margin-bottom: calc(var(--lb) + clamp(12px, 3vh, 28px));
+      padding: clamp(20px, 3vw, 30px);
+      display: grid; gap: 14px; text-align: center; justify-items: center;
+      max-height: calc(100dvh - 150px); overflow-y: auto; overscroll-behavior: contain;
+      scrollbar-width: thin; scrollbar-color: rgba(255, 247, 248, 0.25) transparent;
+    }
+    .dock.wide { width: min(1100px, calc(100% - 48px)); text-align: left; justify-items: stretch; padding: clamp(22px, 3vw, 36px); }
+    .dock.wide p { max-width: 72ch; }
+    .dock h1 { font-size: clamp(1.5rem, 3vw, 2.1rem); }
+    .dock p { margin: 0; max-width: 52ch; }
+    .result-label { font-size: 0.85rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+    .result-name {
+      font-family: var(--font-display); font-weight: 900;
+      font-size: clamp(2rem, 7vw, 4.2rem); line-height: 1; letter-spacing: -0.03em;
+      text-shadow: 0 0 40px rgba(227, 23, 63, 0.75), 0 0 2px #fff;
+      overflow-wrap: anywhere;
+    }
+    .result-email { color: var(--text-muted); font-size: 1rem; overflow-wrap: anywhere; }
+    .tips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .tip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); font-size: 0.85rem; color: var(--text-muted); background: rgba(255,255,255,0.04); }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    .wide .actions { justify-content: space-between; align-items: center; }
+    .skeleton { width: 60%; height: 22px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.14), rgba(255,255,255,0.06)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+    .pop { animation: pop 700ms var(--ease-spring) both; }
+    @keyframes pop { from { opacity: 0; transform: translateY(30px) scale(0.9); } to { opacity: 1; transform: none; } }
+
+    /* ---------- the journey ---------- */
+    .steps { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+    .steps li {
+      display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px;
+      font-size: 0.8rem; color: var(--text-muted); background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    }
+    .steps li b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 0.72rem; background: rgba(255,255,255,0.1); color: var(--text); }
+    .steps li[aria-current="step"] { color: var(--text); border-color: var(--border-strong); background: rgba(227, 23, 63, 0.14); }
+    .steps li[aria-current="step"] b { background: var(--red); }
+    .steps li.done b { background: var(--success); color: #062b1a; }
+
+    /* step 1: Santa's rulebook */
+    .guide-head { display: grid; gap: 6px; }
+    .guide { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: rule; }
+    .rule {
+      counter-increment: rule; position: relative; padding: 16px 16px 16px 60px; border-radius: 18px;
+      background: linear-gradient(160deg, rgba(255,255,255,0.07), rgba(255,255,255,0.02)); border: 1px solid var(--border);
+      display: grid; gap: 6px; align-content: start;
+    }
+    .rule .ri {
+      position: absolute; left: 14px; top: 14px; width: 34px; height: 34px; border-radius: 11px;
+      display: grid; place-items: center; font-size: 1.15rem; background: rgba(255,255,255,0.08);
+    }
+    .rule .rt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-right: 22px; }
+    .guide .rule:last-child:nth-child(even) { grid-column: 1 / -1; }
+    .rule b { font-family: var(--font-display); font-size: 0.98rem; letter-spacing: -0.01em; line-height: 1.2; }
+    .rule p { color: var(--text-muted); font-size: 0.9rem; line-height: 1.5; margin: 0; }
+    .tag { font-family: var(--hud); font-size: 0.62rem; letter-spacing: 0.16em; padding: 3px 7px; border-radius: 6px; font-weight: 600; }
+    .tag.do { color: #062b1a; background: var(--success); }
+    .tag.dont { color: #fff; background: var(--red); }
+    .rule::after { content: counter(rule, decimal-leading-zero); position: absolute; right: 14px; top: 12px; font-family: var(--hud); font-size: 0.7rem; color: rgba(255,247,248,0.35); }
+    .rule.dont { border-color: rgba(227, 23, 63, 0.45); background: linear-gradient(160deg, rgba(227, 23, 63, 0.16), rgba(227, 23, 63, 0.04)); }
+    .rule.dont .ri { background: rgba(227, 23, 63, 0.25); }
+    .rule.feature {
+      grid-column: 1 / -1; padding: 20px 20px 20px 76px;
+      border-color: rgba(244, 201, 93, 0.5); background: linear-gradient(135deg, rgba(244, 201, 93, 0.18), rgba(227, 23, 63, 0.08));
+    }
+    .rule.feature .ri { width: 46px; height: 46px; font-size: 1.5rem; left: 16px; top: 18px; background: rgba(244, 201, 93, 0.22); }
+    .rule.feature b { font-size: 1.15rem; }
+    .rule.feature p { color: var(--text); }
+
+    /* step 2: the questions */
+    .dock h1[tabindex="-1"]:focus { outline: none; }
+    .q-head { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: center; }
+    .q-num { grid-row: span 2; font-family: var(--font-display); font-weight: 900; font-size: clamp(2.4rem, 5vw, 3.2rem); line-height: 0.9; color: transparent; -webkit-text-stroke: 1.5px var(--gold); }
+    .q-title { font-size: clamp(1.35rem, 2.6vw, 1.85rem); margin: 0; }
+    .q-hint { color: var(--text-muted); font-size: 0.95rem; }
+    .q-dots { display: flex; gap: 6px; align-items: center; }
+    .q-dots i { width: 22px; height: 6px; border-radius: 6px; background: rgba(255,255,255,0.12); transition: background 0.3s, width 0.3s var(--ease-out); }
+    .q-dots i.done { background: var(--success); }
+    .q-dots i.now { background: var(--red); width: 40px; }
+    .q-dots span { margin-left: auto; font-family: var(--hud); font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-muted); }
+    .opts { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 900px) { .opts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .opt {
+      position: relative; min-height: 76px; padding: 14px 40px 14px 14px; border-radius: 16px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.04); color: var(--text); font: inherit; text-align: left;
+      display: flex; align-items: center; gap: 12px; cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, transform 0.25s var(--ease-spring), box-shadow 0.25s;
+    }
+    .opt:hover { border-color: var(--border-strong); background: rgba(255,255,255,0.07); transform: translateY(-2px); }
+    .opt-ico { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 1.5rem; background: rgba(255,255,255,0.07); }
+    .opt-sw { flex: none; display: flex; }
+    .opt-sw i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(23, 17, 26, 0.9); margin-left: -7px; }
+    .opt-sw i:first-child { margin-left: 0; }
+    .opt-txt { display: grid; gap: 2px; min-width: 0; }
+    .opt-txt b { font-weight: 600; font-size: 0.98rem; }
+    .opt-txt small { color: var(--text-muted); font-size: 0.8rem; line-height: 1.3; }
+    .opt-key { position: absolute; right: 12px; top: 10px; font-family: var(--hud); font-size: 0.65rem; color: rgba(255,247,248,0.35); }
+    .opt[aria-pressed="true"] { border-color: var(--red); background: rgba(227, 23, 63, 0.16); box-shadow: 0 0 0 3px rgba(227, 23, 63, 0.18), 0 10px 30px -12px rgba(227, 23, 63, 0.7); }
+    .opt[aria-pressed="true"] .opt-ico { background: rgba(227, 23, 63, 0.3); }
+    .opt[aria-pressed="true"] .opt-key { display: none; }
+    .opt[aria-pressed="true"]::after {
+      content: '✓'; position: absolute; right: 10px; top: 10px; width: 22px; height: 22px; border-radius: 50%;
+      display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; background: var(--red); color: #fff;
+    }
+    .opt:disabled { opacity: 0.38; cursor: not-allowed; transform: none; }
+    .slide-in { animation: slide-in 0.38s var(--ease-out) both; }
+    @keyframes slide-in { from { opacity: 0; transform: translateX(24px); } }
+    .slide-back { animation: slide-back 0.38s var(--ease-out) both; }
+    @keyframes slide-back { from { opacity: 0; transform: translateX(-24px); } }
+
+    .last-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
+    .last-grid label { display: block; font-weight: 600; font-size: 0.92rem; margin-bottom: 6px; }
+    .last-grid .muted { font-size: 0.82rem; margin-top: 6px; }
+    .wish { width: 100%; min-height: 128px; resize: vertical; padding: 12px 14px; line-height: 1.5; }
+    .starters { display: flex; flex-wrap: wrap; gap: 6px; }
+    .starters button {
+      min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px dashed var(--border-strong); background: transparent;
+      color: var(--text-muted); font: inherit; font-size: 0.82rem; cursor: pointer;
+    }
+    .starters button:hover { color: var(--text); border-style: solid; }
+    .count { font-size: 0.8rem; color: var(--text-muted); text-align: right; }
+    .q-error { color: var(--danger); font-size: 0.9rem; min-height: 1.3em; margin: 0; }
+    .make-it { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+    .make-it li { padding: 10px 14px 10px 40px; border-radius: 12px; position: relative; background: rgba(244, 201, 93, 0.08); border: 1px solid rgba(244, 201, 93, 0.25); line-height: 1.45; }
+    .make-it li::before { content: '✍️'; position: absolute; left: 12px; top: 10px; }
+
+    @media (max-width: 640px) {
+      .guide { grid-template-columns: 1fr; }
+      .last-grid { grid-template-columns: 1fr; }
+      .opts { grid-template-columns: 1fr 1fr; }
+      .opt { min-height: 88px; flex-direction: column; align-items: flex-start; padding: 12px; }
+      .opt-txt small { display: none; }
+      .q-dots span { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .opt, .q-dots i { transition: none; }
+      .opt:hover { transform: none; }
+      .slide-in, .slide-back { animation: none; }
+    }
+
+    .summary { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .wide .summary { justify-content: flex-start; }
+    .summary span { padding: 6px 12px; border-radius: 999px; font-size: 0.88rem; background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
+    .summary span.no { color: var(--danger); border-color: rgba(255, 138, 155, 0.3); }
+    .big-check { font-size: 2.6rem; line-height: 1; }
+    .quote { margin: 0; padding: 12px 16px; border-left: 3px solid var(--gold); background: rgba(244, 201, 93, 0.08); border-radius: 0 12px 12px 0; font-style: italic; text-align: left; overflow-wrap: anywhere; }
+    .match-block { display: grid; gap: 10px; width: 100%; text-align: left; }
+    .match-block h2 { font-size: 0.8rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-muted); font-family: var(--hud); font-weight: 500; margin: 0; }
+    .ideas { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: idea; }
+    .ideas li { counter-increment: idea; display: flex; gap: 12px; align-items: baseline; padding: 10px 14px; border-radius: 12px; background: rgba(255,255,255,0.05); }
+    .ideas li::before { content: counter(idea); font-family: var(--font-display); font-weight: 700; color: var(--gold); }
+    .sep { width: 100%; height: 1px; background: var(--border); }
+
+    @media (max-width: 520px) { .hello { display: none; } }
+    @media (prefers-reduced-motion: reduce) { .chip, .q-bar i { transition: none; } .chip[aria-pressed="true"] { transform: none; } }
+  </style>
+</head>
+<body class="film-lite">
+  <div id="stage" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <div class="bar bar-bottom" aria-hidden="true">
+    <span class="hud"><i class="rec"></i>REC</span>
+    <span class="hud" id="scn">SC 03 · YOUR PICKS</span>
+  </div>
+  <div class="ui reveal-layout">
+    <header class="topbar">
+      <a class="brand" href="/reveal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
+        SECRET SANTA ’26
+      </a>
+      <nav>
+        <span class="hello" id="hello"></span>
+        <a class="btn btn-ghost" id="adminLink" href="/admin" hidden>Admin</a>
+        <button class="btn btn-ghost" id="logout" type="button">Sign out</button>
+      </nav>
+    </header>
+    <div></div>
+    <main class="dock glass" id="dock" aria-live="polite">
+      <div class="skeleton" aria-hidden="true"></div>
+      <span class="sr-only">Loading your Secret Santa status</span>
+    </main>
+  </div>
+  <script type="module">
+    import { mountScene } from '/build/scene.js';
+    import { PRODUCTS } from '/js/config.js';
+    import { wait, reduced } from '/js/motion.js';
+    import { api, session, logout, decodeText } from '/js/api.js';
+    import { GUIDE, QUESTIONS, WISH_MAX, NICK_MAX, WISH_STARTERS, answerLabel, blankAnswers, suggestGifts, personaliseTips } from '/js/gifts.js';
+
+    if (!session.get()) location.replace('/');
+    document.getElementById('logout').addEventListener('click', logout);
+
+    // ---------- 3D scene ----------
+    const scene = mountScene(document.getElementById('stage'), {
+      products: PRODUCTS,
+      layout: (w, h) => (w / h > 1 ? { x: 0, y: 0.2, roam: [-0.42, 0.42, -0.08, 0.3] } : { x: 0, y: 0.24, zoom: 1.5, roam: [-0.34, 0.34, 0.06, 0.34] }),
+    });
+    const firstName = (r) => (r.name || '').trim().split(/\s+/)[0].toUpperCase() || 'SURPRISE';
+    let showing = false;
+    function idle() { if (!showing) { showing = true; scene.startShowcase(); } }
+
+    // ---------- UI ----------
+    const dock = document.getElementById('dock');
+    const scn = document.getElementById('scn');
+    const ICON_GIFT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>';
+    const ICON_REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>';
+    const ICON_NEXT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 5 7 7-7 7"/></svg>';
+    const ICON_BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 19-7-7 7-7"/></svg>';
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const $ = (id) => document.getElementById(id);
+    let poll;
+
+    function render(html, { wide = false, focus, anim = 'pop' } = {}) {
+      keyPick = null;
+      dock.innerHTML = html;
+      dock.classList.toggle('wide', wide);
+      dock.scrollTop = 0;
+      dock.classList.remove('pop', 'slide-in', 'slide-back'); void dock.offsetWidth; dock.classList.add(anim);
+      if (focus) dock.querySelector(focus)?.focus({ preventScroll: true });
+    }
+
+    // the three stops of the journey, shown at the top of each step
+    function stepper(current) {
+      const names = ['Gifting guide', 'Your picks', 'On the list'];
+      return `<ol class="steps" aria-label="Your progress">${names.map((n, i) =>
+        `<li${i === current ? ' aria-current="step"' : ''}${i < current || current === 2 ? ' class="done"' : ''}><b>${i < current || current === 2 ? '✓' : i + 1}</b>${n}</li>`).join('')}</ol>`;
+    }
+
+    // someone's answers as little labels (older answers may not have the newer questions)
+    function summaryChips(prefs) {
+      const out = [];
+      for (const qid of ['vibe', 'style', 'palette']) if (prefs[qid]) out.push(answerLabel(qid, prefs[qid]));
+      for (const l of prefs.loves || []) out.push(answerLabel('loves', l));
+      if (prefs.brew && prefs.brew !== 'none') out.push(answerLabel('brew', prefs.brew));
+      const chips = out.map((t) => `<span>${esc(t)}</span>`);
+      for (const a of prefs.avoid || []) chips.push(`<span class="no">No ${esc(answerLabel('avoid', a).replace(/^\S+\s/, '').toLowerCase())}</span>`);
+      if (prefs.nickname) chips.push(`<span>🏷️ Goes by “${esc(prefs.nickname)}”</span>`);
+      return `<div class="summary">${chips.join('')}</div>`;
+    }
+
+    // ---------- step 1: Santa's rulebook ----------
+    function showGuide(me) {
+      scn.textContent = 'SC 03 · THE GIFTING GUIDE';
+      const rule = (g) => `<li class="rule ${g.kind}${g.feature ? ' feature' : ''}">
+          <span class="ri" aria-hidden="true">${g.icon}</span>
+          <span class="rt"><span class="tag ${g.kind}">${g.kind === 'do' ? 'DO' : 'DON’T'}</span><b>${esc(g.title)}</b></span>
+          <p>${esc(g.text)}</p></li>`;
+      render(`${stepper(0)}
+        <div class="guide-head">
+          <span class="eyebrow">Santa’s rulebook</span>
+          <h1 tabindex="-1" id="guideTitle">How to gift like a legend</h1>
+          <p class="muted">${GUIDE.length} rules from elves who have seen far too many novelty mugs.</p>
+        </div>
+        <ol class="guide">${GUIDE.map(rule).join('')}</ol>
+        <div class="actions"><span class="muted">Next: ${QUESTIONS.length} quick questions, about a minute.</span>
+          <button class="btn btn-lg" id="toQuiz" type="button">Tell your Santa what you like ${ICON_NEXT}</button></div>`, { wide: true, focus: '#guideTitle' });
+      $('toQuiz').onclick = () => showQuiz(me, blankAnswers(me.prefs), 0);
+    }
+
+    // ---------- step 2: the questions, then "anything specific?" ----------
+    // number keys pick an option on the current question
+    let keyPick = null;
+    document.addEventListener('keydown', (e) => {
+      if (!keyPick || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= 9 && keyPick(n - 1)) e.preventDefault();
+    });
+
+    function showQuiz(me, answers, i, dir = 1) {
+      scn.textContent = 'SC 03 · YOUR PICKS';
+      const Q = QUESTIONS.length;
+      const answered = (q) => (q.type === 'one' ? Boolean(answers[q.id]) : q.id !== 'loves' || answers[q.id].length > 0);
+      const dots = `<div class="q-dots" aria-hidden="true">${QUESTIONS.map((q, k) =>
+        `<i class="${k === i ? 'now' : k < i && answered(q) ? 'done' : ''}"></i>`).join('')}<i class="${i === Q ? 'now' : ''}"></i>
+        <span>${i < Q ? `Question ${i + 1} of ${Q}` : 'Last bit · optional'}</span></div>`;
+      const back = `<button class="btn btn-ghost" id="qBack" type="button">${ICON_BACK}${i === 0 ? 'Rulebook' : 'Back'}</button>`;
+      const anim = dir > 0 ? 'slide-in' : 'slide-back';
+      keyPick = null;
+
+      if (i < Q) {
+        const q = QUESTIONS[i];
+        const picked = (id) => (q.type === 'one' ? answers[q.id] === id : answers[q.id].includes(id));
+        const visual = (o) => (o.swatch
+          ? `<span class="opt-sw" aria-hidden="true">${o.swatch.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`
+          : `<span class="opt-ico" aria-hidden="true">${o.icon}</span>`);
+        render(`${stepper(1)}${dots}
+          <div class="q-head">
+            <span class="q-num" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>
+            <h1 class="q-title" id="qTitle" tabindex="-1">${esc(q.title)}</h1>
+            <p class="q-hint" id="qHint">${esc(q.hint)}</p>
+          </div>
+          <div class="opts" role="group" aria-labelledby="qTitle" aria-describedby="qHint" style="--cols:${q.options.length === 4 || q.options.length > 6 ? 4 : 3}">
+            ${q.options.map((o, k) => `<button type="button" class="opt" data-id="${o.id}" aria-pressed="${picked(o.id)}">
+              ${visual(o)}<span class="opt-txt"><b>${esc(o.label)}</b><small>${esc(o.sub || '')}</small></span><span class="opt-key" aria-hidden="true">${k + 1}</span></button>`).join('')}
+          </div>
+          <p class="q-error" id="qError" role="alert"></p>
+          <div class="actions">${back}<button class="btn btn-lg" id="qNext" type="button">${i === Q - 1 ? 'Almost done' : 'Next'} ${ICON_NEXT}</button></div>`,
+        { wide: true, focus: '#qTitle', anim });
+
+        const opts = [...dock.querySelectorAll('.opt')];
+        const sync = () => {
+          opts.forEach((c) => c.setAttribute('aria-pressed', String(picked(c.dataset.id))));
+          if (q.type === 'many') opts.forEach((c) => { c.disabled = !picked(c.dataset.id) && answers[q.id].length >= q.max; });
+        };
+        sync();
+        const choose = (c) => {
+          const id = c.dataset.id;
+          if (q.type === 'one') answers[q.id] = id;
+          else answers[q.id] = picked(id) ? answers[q.id].filter((x) => x !== id) : [...answers[q.id], id].slice(0, q.max);
+          $('qError').textContent = '';
+          sync();
+          // a single choice moves on by itself, after a beat to see the tick
+          if (q.type === 'one') setTimeout(() => { if (dock.contains(c)) showQuiz(me, answers, i + 1); }, reduced() ? 0 : 320);
+        };
+        opts.forEach((c) => c.addEventListener('click', () => choose(c)));
+        keyPick = (k) => { const c = opts[k]; if (!c || c.disabled) return false; choose(c); return true; };
+        $('qBack').onclick = () => (i === 0 ? showGuide(me) : showQuiz(me, answers, i - 1, -1));
+        $('qNext').onclick = () => {
+          if (!answered(q)) { $('qError').textContent = q.type === 'one' ? 'Pick one to carry on.' : 'Pick at least one to carry on.'; return; }
+          showQuiz(me, answers, i + 1);
+        };
+        return;
+      }
+
+      // the last bit: their own words, and what to put on the tag
+      render(`${stepper(1)}${dots}
+        <div class="q-head">
+          <span class="q-num" aria-hidden="true">✍️</span>
+          <h1 class="q-title" id="qTitle" tabindex="-1">Help your Santa make it personal</h1>
+          <p class="q-hint">Both optional. Your Santa sees exactly what you write here.</p>
+        </div>
+        <div class="last-grid">
+          <div>
+            <label for="wish">Anything specific on your wishlist?</label>
+            <textarea class="input wish" id="wish" maxlength="${WISH_MAX}" aria-describedby="wishHint" placeholder="e.g. Anything with cats on it. Dark chocolate, not milk. I’m always cold.">${esc(answers.wish || '')}</textarea>
+            <div class="starters" aria-label="Start with">${WISH_STARTERS.map((s) => `<button type="button" data-s="${esc(s)}">${esc(s.trim())}…</button>`).join('')}</div>
+            <div class="count" id="wishCount" aria-live="polite"></div>
+          </div>
+          <div>
+            <label for="nick">What should go on the gift tag?</label>
+            <input class="input" id="nick" maxlength="${NICK_MAX}" autocomplete="nickname" value="${esc(answers.nickname || '')}" placeholder="e.g. Ash, Captain Excel" aria-describedby="nickHint" />
+            <p class="muted" id="nickHint">A nickname or initials your Santa can put on the tag, a mug or a notebook.</p>
+            <p class="muted" id="wishHint">Tip: a favourite snack, a fandom or your mug size makes it easy to personalise.</p>
+          </div>
+        </div>
+        <p class="q-error" id="qError" role="alert"></p>
+        <div class="actions">${back}<button class="btn btn-lg" id="submitPrefs" type="submit">${ICON_GIFT}Submit my picks</button></div>`,
+      { wide: true, focus: '#qTitle', anim });
+      const wish = $('wish'), count = $('wishCount'), nick = $('nick');
+      const upd = () => { answers.wish = wish.value; count.textContent = `${wish.value.length} / ${WISH_MAX}`; };
+      upd(); wish.addEventListener('input', upd);
+      nick.addEventListener('input', () => { answers.nickname = nick.value; });
+      dock.querySelectorAll('.starters button').forEach((b) => b.addEventListener('click', () => {
+        const sep = wish.value && !/[\s.]$/.test(wish.value) ? '. ' : wish.value && !/\s$/.test(wish.value) ? ' ' : '';
+        wish.value = (wish.value + sep + b.dataset.s).slice(0, WISH_MAX);
+        upd(); wish.focus(); wish.setSelectionRange(wish.value.length, wish.value.length);
+      }));
+      $('qBack').onclick = () => showQuiz(me, answers, i - 1, -1);
+      $('submitPrefs').onclick = async () => {
+        const btn = $('submitPrefs');
+        btn.disabled = true; btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>Sending to the elves…';
+        try {
+          const res = await api('/api/me/preferences', { method: 'PUT', body: answers });
+          me.prefs = res.prefs; me.participantCount = res.participantCount;
+          scene.burst(10);
+          showListed(me, true);
+        } catch (err) {
+          $('qError').textContent = err.message;
+          btn.disabled = false; btn.innerHTML = `${ICON_GIFT}Submit my picks`;
+          if (err.status === 409) setTimeout(load, 1800); // the draw happened meanwhile
+        }
+      };
+    }
+
+    // ---------- step 3: you're on the list ----------
+    function showListed(me, justNow) {
+      scn.textContent = 'SC 03 · ON THE LIST';
+      const n = me.participantCount;
+      render(`${stepper(2)}
+        <div class="big-check" aria-hidden="true">🎄</div>
+        <h1 tabindex="-1" id="listedTitle">${justNow ? 'You have been added to the list!' : 'You’re on the list'}</h1>
+        <p class="muted">${n} ${n === 1 ? 'person is' : 'people are'} in the hat. Once the organiser freezes the list and runs the draw, you’ll see who you’re gifting, what they like and some gift ideas, right here.</p>
+        ${summaryChips(me.prefs)}
+        ${me.prefs.wish ? `<p class="quote">“${esc(me.prefs.wish)}”</p>` : ''}
+        <div class="actions">
+          <button class="btn btn-ghost" id="editPrefs" type="button">Edit my picks</button>
+          <button class="btn btn-ghost" id="refresh" type="button">${ICON_REFRESH}Check for the draw</button>
+        </div>`, { focus: '#listedTitle' });
+      $('editPrefs').onclick = () => { clearInterval(poll); showQuiz(me, blankAnswers(me.prefs), 0); };
+      $('refresh').onclick = load;
+      // quietly watch for the draw; only redraw the card once it has happened
+      clearInterval(poll);
+      poll = setInterval(async () => { try { if ((await api('/api/me')).drawn) load(); } catch {} }, 15000);
+    }
+
+    async function load() {
+      const me = await api('/api/me');
+      $('hello').textContent = `Hi, ${me.user.name.split(' ')[0]}`;
+      $('adminLink').hidden = !me.user.isAdmin;
+      clearInterval(poll);
+
+      if (!me.joined) {
+        idle();
+        render(`<span class="eyebrow">Sleigh already left</span>
+          <h1>You missed this year’s draw</h1>
+          <p class="muted">The names were drawn before you signed in. Ask the organiser to reset the draw so you can join.</p>`);
+      } else if (!me.drawn) {
+        idle();
+        if (me.prefs) showListed(me, false); else showGuide(me);
+      } else if (me.revealed) {
+        scene.stopShowcase(); showing = false;
+        scene.ready.then(() => scene.say(firstName(me.recipient)));
+        showResult(me.recipient, false);
+      } else {
+        idle();
+        scn.textContent = 'SC 04 · THE REVEAL';
+        render(`<span class="eyebrow">The list is frozen</span>
+          <h1>Your gift is waiting</h1>
+          <p class="muted">Only you will see this name, what they like and a few gift ideas. Make sure nobody is peeking at your screen.</p>
+          <button class="btn btn-lg" id="unwrap" type="button">${ICON_GIFT}Unwrap my match</button>`);
+        $('unwrap').onclick = unwrap;
+      }
+    }
+
+    let playing = false;
+    async function playOpening(fetchRecipient) {
+      if (playing) return;
+      playing = true;
+      const btn = $('unwrap') || $('replay');
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>Unwrapping…'; }
+      try {
+        // the pile crushes in and rattles harder while we ask the server
+        await scene.ready;
+        scene.stopShowcase(); showing = false;
+        scene.unsay();
+        scene.squeeze(5);
+        let shaking = true;
+        const rattle = (async () => { const t0 = performance.now(); while (shaking) { scene.rattle(Math.min(0.5, (performance.now() - t0) / 4000)); await wait(0.05); } })();
+        const [recipient] = await Promise.all([fetchRecipient(), wait(1.8)]);
+        shaking = false; await rattle;
+        scene.rattle(0); scene.squeeze(1);
+
+        // blast it apart and drop the name in gold
+        scene.burst(24);
+        scene.say(firstName(recipient));
+        await wait(1.4);
+        showResult(recipient, true);
+      } finally {
+        scene.rattle(0); scene.squeeze(1);
+        playing = false;
+      }
+    }
+
+    async function unwrap() {
+      try {
+        await playOpening(async () => (await api('/api/reveal', { method: 'POST' })).recipient);
+      } catch (err) {
+        idle();
+        render(`<span class="eyebrow">Sleigh trouble</span><h1>We couldn’t open your gift</h1>
+          <p class="muted">${esc(err.message)}</p>
+          <button class="btn" id="retry" type="button">${ICON_REFRESH}Try again</button>`);
+        $('retry').onclick = load;
+      }
+    }
+
+    // ---------- after the draw: who you're gifting, what they like, what to get them ----------
+    function showResult(recipient, animate) {
+      scn.textContent = 'SC 04 · THE REVEAL';
+      const prefs = recipient.prefs;
+      const ideas = suggestGifts(prefs);
+      const first = (recipient.name || '').split(/\s+/)[0] || 'They';
+      render(`<span class="result-label">You are the Secret Santa for</span>
+        <div class="result-name" id="rname" aria-label="${esc(recipient.name)}">${animate ? '' : esc(recipient.name)}</div>
+        ${recipient.email ? `<div class="result-email">${esc(recipient.email)}</div>` : ''}
+        <div class="sep" aria-hidden="true"></div>
+        <section class="match-block" aria-labelledby="likesTitle">
+          <h2 id="likesTitle">What ${esc(first)} told the elves</h2>
+          ${prefs ? summaryChips(prefs) : `<p class="muted">${esc(first)} skipped the questions, so you’ll have to play detective. The ideas below are safe crowd-pleasers.</p>`}
+          ${prefs?.wish ? `<p class="quote">“${esc(prefs.wish)}”</p>` : ''}
+        </section>
+        <section class="match-block" aria-labelledby="makeTitle">
+          <h2 id="makeTitle">Make it theirs</h2>
+          <ul class="make-it">${personaliseTips(prefs).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+        </section>
+        <section class="match-block" aria-labelledby="ideasTitle">
+          <h2 id="ideasTitle">Gift ideas for ${esc(first)}</h2>
+          <ol class="ideas">${ideas.map((g) => `<li>${esc(g)}</li>`).join('')}</ol>
+        </section>
+        <div class="tips" aria-label="Reminders">
+          <span class="tip">Keep it secret</span><span class="tip">Wrap it with love</span><span class="tip">Deliver by 25 Dec</span>
+        </div>
+        <div class="actions"><button class="btn btn-ghost" id="replay" type="button">${ICON_GIFT}Replay the magic</button></div>`);
+      if (animate) decodeText($('rname'), recipient.name, { reduced: reduced() });
+      $('replay').onclick = () => playOpening(async () => recipient);
+    }
+
+    function safeLoad() {
+      load().catch((err) => {
+        render(`<h1>Couldn’t reach the North Pole</h1><p class="muted">${esc(err.message)}</p><button class="btn" id="retry" type="button">${ICON_REFRESH}Try again</button>`);
+        $('retry').onclick = safeLoad;
+      });
+    }
+    safeLoad();
+  </script>
+</body>
+</html>

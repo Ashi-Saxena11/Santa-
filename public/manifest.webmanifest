@@ -1,0 +1,10 @@
+{
+  "name": "GRWM",
+  "short_name": "GRWM",
+  "description": "Style looks from your own closet.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f7f3",
+  "theme_color": "#f8f7f3",
+  "icons": []
+}

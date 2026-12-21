@@ -11,7 +11,7 @@ import { openStore } from './store.js';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 // settings and secrets (MONGODB_URI) from .env next to this file, if there is one
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch {}
-const DATA_FILE = path.join(ROOT, 'data.json');
+const DATA_FILE = process.env.DATA_FILE || path.join(ROOT, 'data.json');
 const LOGIN_URL = process.env.LOGIN_URL || 'https://majestic-api.interiorcompany.com/api/User/BeatsLogin';
 const APP_TYPE = 'TDD';
 const SESSION_TTL = 1000 * 60 * 60 * 12; // 12h

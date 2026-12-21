@@ -903,7 +903,9 @@ function Celebration({ ctl }) {
       timers.push(setTimeout(() => {
         zs = zones(); zAge = 0;
         // 1. a gold curtain, only down the free lanes
-        for (const [l, r] of lanes(zs)) {
+        // on a narrow screen the text spans the full width: rain across it and let it melt away above the text
+        const free = lanes(zs);
+        for (const [l, r] of free.length ? free : [[12, innerWidth - 12]]) {
           const n = Math.min(70, Math.round((r - l) / 9));
           for (let i = 0; i < n; i++) {
             add(Math.random() < 0.22 ? 'ribbon' : 'foil', rand(l + 10, r - 10), rand(-60, -10), { delay: rand(0, 2.6) });

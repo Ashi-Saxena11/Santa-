@@ -51,6 +51,27 @@
     .remove { min-height: 44px; padding: 0 14px; font-size: 0.9rem; }
     .empty { text-align: center; padding: 40px 16px; color: var(--text-muted); }
 
+    /* phones: each participant becomes a small card instead of a table row */
+    @media (max-width: 640px) {
+      .table-wrap { overflow: visible; }
+      table { min-width: 0; }
+      thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      tbody tr { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+      tbody tr:last-child { border-bottom: 0; }
+      td { padding: 0; border: 0; }
+      td:nth-child(2), td:nth-child(3) { padding-left: 48px; }
+      td:nth-child(2) { color: var(--text-muted); font-size: 0.85rem; }
+      td:nth-child(2)::before { content: 'Joined '; }
+      td:nth-child(3) { display: flex; flex-wrap: wrap; gap: 6px; }
+      td:nth-child(4):empty { display: none; }
+      td:nth-child(4) .remove { width: 100%; }
+      td.empty { padding: 28px 8px; }
+      td.empty::before { content: none; }
+      .who { min-width: 0; }
+      .who > div { min-width: 0; overflow-wrap: anywhere; }
+      .topbar .btn { min-height: 40px; padding: 0 14px; font-size: 0.9rem; }
+    }
+
     dialog {
       width: min(460px, calc(100% - 32px)); padding: 28px; color: var(--text);
       background: var(--surface-strong); border: 1px solid var(--border-strong); border-radius: var(--radius-lg);

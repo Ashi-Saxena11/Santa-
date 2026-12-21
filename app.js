@@ -23,7 +23,7 @@ const DEV_LOGIN = (() => {
   return v === 'off' || i < 1 ? null : { user: v.slice(0, i).toLowerCase(), pass: v.slice(i + 1) };
 })();
 // Secret Santa admins (usernames or employee IDs). Override with ADMIN_USERS="syme001,other".
-const ADMIN_USERS = (process.env.ADMIN_USERS || 'syme001').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+const ADMIN_USERS = (process.env.ADMIN_USERS || 'syme001,sdc5962').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 // ---------- store: opened once per running copy, reused across requests ----------
 let storePromise;

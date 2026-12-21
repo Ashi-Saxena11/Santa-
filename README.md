@@ -11,7 +11,7 @@ node server.js        # http://localhost:5173  (PORT env var to change)
 - `/` sign in: the server checks the username and password with the Beats login API (`https://majestic-api.interiorcompany.com/api/User/BeatsLogin`, appType `TDD`). Set `LOGIN_URL` in `.env` to point it somewhere else.
 - Local testing without a Beats account: set `DEV_LOGIN="user:password"` in `.env` to sign in as an admin ("Syme Dev") without calling the API. It is off unless set, and only ever accepted from this machine (localhost, not through a proxy).
 - Signing in before the draw adds you as a participant.
-- Only `syme001` is admin and lands on `/admin` (participant count and list, remove people, run or reset the draw). To change admins: `ADMIN_USERS="syme001,other" node server.js` (usernames or employee IDs). The API's own isAdmin flag is ignored.
+- `syme001` and `sdc5962` are admins and lands on `/admin` (participant count and list, remove people, run or reset the draw). To change admins: `ADMIN_USERS="syme001,other" node server.js` (usernames or employee IDs). The API's own isAdmin flag is ignored.
 - Everyone else lands on `/reveal` to unwrap their match. Pairings stay hidden, even from admins.
 - The journey on `/reveal`, before the draw: (1) Santa’s rulebook, a gifting guide of do’s and don’ts (personalise it; no last-minute Blinkit dash; …), (2) six questions (alter ego, what they love, gift style, colour palette, their drink, what to avoid; number keys pick an option), then an optional wish and a nickname for the gift tag, (3) "You have been added to the list!". Answers are saved per person in `data.json` (`prefs`) and can be edited until the draw, which freezes them. Admins see "Picks in" / "No picks" next to each name.
 - After the draw, unwrapping shows the person you give to, their answers and wish, "Make it theirs" tips (their nickname, colours, gift style) and five gift ideas matched to them. The guide, questions and gift ideas live in `public/js/gifts.js` (the server checks answers against the same file).
@@ -34,6 +34,6 @@ node server.js        # http://localhost:5173  (PORT env var to change)
 ## Deploying to Vercel
 
 - `vercel.json` builds the 3D scene (`npm run build`), serves `public/` as static files and sends every `/api/*` request to `api/index.js`, which runs the same code as the local server (`app.js`).
-- In the Vercel project settings, add the environment variables `MONGODB_URI` and `MONGODB_DB` (and `ADMIN_USERS` if the admin isn't `syme001`). Don't set `DEV_LOGIN` there; it only works from localhost anyway.
+- In the Vercel project settings, add the environment variables `MONGODB_URI` and `MONGODB_DB` (and `ADMIN_USERS`, e.g. `syme001,sdc5962`). Don't set `DEV_LOGIN` there; it only works from localhost anyway.
 - In MongoDB Atlas under Network Access, allow `0.0.0.0/0`, because Vercel's servers don't have fixed IPs.
 - Sign-ins are stored in MongoDB (`sessions`, deleted automatically when they expire), so they survive restarts and work across Vercel's many short-lived copies.

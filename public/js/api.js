@@ -6,10 +6,28 @@ export const session = {
   clear() { sessionStorage.removeItem(KEY); },
 };
 
+// iPhone browsers reuse a keep-alive connection the server has already closed, and a POST/PUT on it
+// fails at once with "Load failed" (the browser retries GETs itself, never POSTs). Those requests
+// never reach the server, so sending them again is safe: retry network failures a couple of times.
+async function send(path, init) {
+  const waits = [250, 900];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(path, init);
+    } catch (err) {
+      if (attempt >= waits.length || err?.name === 'AbortError') {
+        throw Object.assign(new Error('Could not reach the server. Check your connection and try again.'), { cause: err, network: true });
+      }
+      await new Promise((r) => setTimeout(r, waits[attempt]));
+    }
+  }
+}
+
 export async function api(path, { method = 'GET', body } = {}) {
   const s = session.get();
-  const res = await fetch(path, {
+  const res = await send(path, {
     method,
+    cache: 'no-store',
     headers: { 'Content-Type': 'application/json', ...(s ? { Authorization: `Bearer ${s.token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });

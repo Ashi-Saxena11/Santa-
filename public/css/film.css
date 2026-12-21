@@ -40,6 +40,11 @@ body.film { min-height: 100svh; }
 .rec { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); margin-right: 8px; vertical-align: 1px; animation: rec 1.2s steps(2, jump-none) infinite; }
 @keyframes rec { 50% { opacity: 0.2; } }
 .fade-out .bar { height: 50svh; }
+/* no "recording" chrome: the bottom bar (REC, timecode, scene) stays out of sight, and only
+   slides up to close the frame when you sign in */
+.bar-bottom { height: 0; overflow: hidden; }
+.bar-bottom .hud { display: none; }
+.fade-out .bar-bottom { height: 50svh; }
 
 .nav {
   position: fixed; top: 0; left: 0; right: 0; z-index: 50; height: var(--lb);
@@ -219,6 +224,9 @@ html.one-screen, html.one-screen body { height: 100%; overflow: hidden; overscro
 .seat-back:hover { color: var(--text); }
 
 .job { min-height: 0; }
+
+/* the sign-in button rises in last, with a little spring */
+.job-cta { transform: translateY(28px) scale(0.9); }
 @media (max-width: 860px) {
   .home { align-content: end; }
   .home h1 { font-size: clamp(2rem, 8.5vw, 3rem); }
@@ -233,7 +241,7 @@ html.one-screen, html.one-screen body { height: 100%; overflow: hidden; overscro
   .home-intro { gap: 16px; }
   .home h1 { font-size: clamp(1.9rem, 9vw, 2.4rem); line-height: 1.02; }
   .home .lead { font-size: 1rem; line-height: 1.5; margin: 0; }
-  .job-cta { width: 100%; justify-content: center; }
+  .job-cta { justify-self: start; padding: 0 22px; }
   .readouts { gap: 32px; margin: 4px 0 0; }
   .readouts dd { font-size: 1.15rem; }
 }
@@ -243,5 +251,5 @@ html.one-screen, html.one-screen body { height: 100%; overflow: hidden; overscro
 }
 
 /* admin and reveal: the same reel, only the bottom bar */
-.film-lite .ui { padding-bottom: var(--lb); }
+.film-lite .ui { padding-bottom: 0; } /* the bottom bar is gone */
 .film-lite .bar-bottom .hud:last-child { margin-left: auto; }

@@ -10,6 +10,11 @@
   <link rel="stylesheet" href="/css/film.css" />
 </head>
 <body class="film">
+  <!-- the 000 → 100 counter: plain HTML so it shows the instant the page opens, while the 3D downloads -->
+  <div class="ss-loader" id="loader" aria-hidden="true">
+    <span class="ss-loader-word">Secret&nbsp;Santa&nbsp;’26</span>
+    <span class="ss-loader-count" id="loaderCount">000</span>
+  </div>
   <div id="stage" aria-hidden="true"></div>
   <div class="scrim" aria-hidden="true"></div>
 
@@ -25,21 +30,21 @@
     <a class="brand" href="/" aria-label="Secret Santa ’26, home">SECRET SANTA ’26</a>
   </header>
 
-  <!-- one screen, no scrolling: Santa bags every product, pulls out MERRY CHRISTMAS, then you sign in -->
+  <!-- one screen, no scrolling: first only the animation (Santa bags every product), then the words, then the sign-in button -->
   <main class="home">
-    <section class="col home-intro" id="intro" aria-labelledby="title" data-confetti-avoid>
-      <p class="kicker" data-reveal id="kicker">A VXP · Blocks · Interior Company · Scout · Majestic · Designesto picture · out 25 Dec</p>
+    <section class="col home-intro" id="intro" aria-labelledby="title" data-confetti-avoid inert>
+      <p class="kicker" data-reveal id="kicker">A VXP · Blocks · Interior Company · Scout · Majestic · Designesto picture · out 24 Dec</p>
       <h1 id="title" data-reveal style="--i:1" data-confetti-avoid>Someone here is already shopping for <em class="serif">you</em>.</h1>
-      <p class="lead" data-reveal style="--i:2">Santa’s packing the bag. Sign in to put your name in the hat.</p>
+      <p class="lead" data-reveal style="--i:2">Every product is in the bag. Sign in to put your name in the hat.</p>
 
-      <div class="job" data-reveal style="--i:3">
-        <button class="btn btn-lg job-cta in" type="button" id="openSignin">
+      <div class="job">
+        <button class="btn btn-lg job-cta" type="button" id="openSignin">
           Sign in
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 5 7 7-7 7"/></svg>
         </button>
       </div>
 
-      <dl class="readouts" data-reveal style="--i:4">
+      <dl class="readouts" data-reveal style="--i:3">
         <div><dt>Wrap day in</dt><dd id="countdown">—</dd></div>
         <div><dt>Names in the hat</dt><dd id="headcount">—</dd></div>
       </dl>
@@ -85,7 +90,6 @@
     import { PRODUCTS } from '/js/config.js';
     import { api, session } from '/js/api.js';
     import { wait } from '/js/motion.js';
-    import { watchReveals } from '/js/scroll.js';
 
     const existing = session.get();
     if (existing?.token) location.replace(existing.user?.isAdmin ? '/admin' : '/reveal');
@@ -96,12 +100,46 @@
     const pname = (x) => (typeof x === 'string' ? x : x.name);
     const N = PRODUCTS.length;
 
-    watchReveals();
-    $('#kicker').textContent = `A ${PRODUCTS.map(pname).join(' · ')} picture · out 25 Dec`;
+    $('#kicker').textContent = `A ${PRODUCTS.map(pname).join(' · ')} picture · out 24 Dec`;
 
-    // ---------- the sign-in button is there from the start; Santa just sets the scene ----------
+    // ---------- first the animation, then the words, then the sign-in button ----------
     const cta = $('#openSignin'), scn = $('#scn');
     let scene = null; // the 3D set, once it has loaded
+    let revealed = false;
+    const revealIntro = () => {
+      if (revealed) return;
+      revealed = true;
+      clearTimeout(cap);
+      finishLoader();
+      const intro = $('#intro');
+      intro.inert = false;
+      intro.querySelectorAll('[data-reveal]').forEach((el) => el.classList.add('is-in'));
+      // the button rises last, once the words have landed
+      setTimeout(() => cta.classList.add('in'), reduce ? 0 : 750);
+    };
+    // nobody waits forever: if the animation can't finish, everything comes in by itself after 30 s
+    const cap = setTimeout(revealIntro, 30000);
+
+    // ---------- the counter: climbs while the 3D loads, hits 100 when Santa is ready ----------
+    const loader = $('#loader'), count = $('#loaderCount');
+    let shown = 0, ready = false, loaderDone = false, onLoaderDone = () => {};
+    const loaderGone = new Promise((r) => { onLoaderDone = r; });
+    function finishLoader() { ready = true; }
+    (function tick(last) {
+      const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+      // a steady climb that slows near 90 until the scene is ready, then a quick run to 100
+      shown = ready ? Math.min(100, shown + 160 * dt) : Math.min(92, shown + (92 - shown) * dt * 0.9 + 6 * dt);
+      count.textContent = String(Math.round(shown)).padStart(3, '0');
+      if (shown >= 100) {
+        loaderDone = true;
+        loader.classList.add('ss-loader-out');
+        onLoaderDone();
+        return;
+      }
+      requestAnimationFrame(() => tick(now));
+    })(performance.now());
+    setTimeout(finishLoader, 9000); // a slow phone still gets past the counter
+    if (reduce) { loader.classList.add('ss-loader-out'); onLoaderDone(); revealIntro(); }
 
     // ---------- the 3D set loads behind the page (a few MB), never in front of the sign-in button ----------
     import('/build/scene.js').then(({ mountScene }) => {
@@ -112,9 +150,12 @@
           ? { x: 0.2, y: 0.02, roam: [-0.1, 0.44, -0.36, 0.28] }
           : { x: 0, y: 0.27, zoom: 1.55, roam: [-0.34, 0.34, 0.06, 0.34] }),
       });
-      scene.startShowcase();
-      scene.on('finale', () => { scn.textContent = 'SC 02 · MERRY CHRISTMAS'; });
-    }).catch((e) => console.warn('3D scene unavailable', e));
+      // Santa is on set: finish the counter, then let him start collecting
+      scene.ready.then(finishLoader);
+      loaderGone.then(() => scene.startShowcase());
+      scene.on('bagged', (n) => { if (n >= N) setTimeout(revealIntro, 500); });
+      scene.on('finale', () => { scn.textContent = 'SC 02 · MERRY CHRISTMAS'; revealIntro(); });
+    }).catch((e) => { console.warn('3D scene unavailable', e); revealIntro(); });
 
     // ---------- the sign-in card swaps in for the intro ----------
     const intro = $('#intro'), seatEl = $('#signin');
@@ -142,8 +183,8 @@
 
     function tickCountdown() {
       const now = new Date();
-      let xmas = new Date(now.getFullYear(), 11, 25);
-      if (now > new Date(now.getFullYear(), 11, 26)) xmas = new Date(now.getFullYear() + 1, 11, 25);
+      let xmas = new Date(now.getFullYear(), 11, 24); // Secret Santa day
+      if (now >= new Date(now.getFullYear(), 11, 25)) xmas = new Date(now.getFullYear() + 1, 11, 24);
       const ms = Math.max(0, xmas - now);
       const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60;
       $('#countdown').textContent = ms === 0 ? 'Today' : `${d}d ${pad(h)}h ${pad(m)}m`;

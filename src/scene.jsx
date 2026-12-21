@@ -11,6 +11,7 @@ import { Physics, RigidBody, BallCollider, CapsuleCollider } from '@react-three/
 import { EffectComposer, N8AO, Bloom } from '@react-three/postprocessing';
 import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js';
 import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import fontJson from './helvetiker_bold.typeface.json';
 
 const FONT = new FontLoader().parse(fontJson);
@@ -75,9 +76,18 @@ const starGeo = (() => {
   return g;
 })();
 function wordGeometry(text, size) {
-  const g = new TextGeometry(text, { font: FONT, size, depth: size * 0.5, curveSegments: 6, bevelEnabled: true, bevelThickness: size * 0.08, bevelSize: size * 0.05, bevelSegments: 5 });
-  g.center();
-  return g;
+  const one = (t) => {
+    const g = new TextGeometry(t, { font: FONT, size, depth: size * 0.5, curveSegments: 6, bevelEnabled: true, bevelThickness: size * 0.08, bevelSize: size * 0.05, bevelSegments: 5 });
+    g.center();
+    return g;
+  };
+  const lines = text.split('\n');
+  if (lines.length === 1) return one(text);
+  // several lines, each centred, stacked top to bottom
+  const gap = size * 1.3;
+  const merged = mergeGeometries(lines.map((t, i) => one(t).translate(0, ((lines.length - 1) / 2 - i) * gap, 0)));
+  merged.center();
+  return merged;
 }
 
 function GiftMesh({ m, body }) {
@@ -462,8 +472,14 @@ function Santa({ ctl, onReady }) {
     // facing: where he's flying; when parked, follow the cursor or turn to the sack
     ctl.turn = damp(ctl.turn, ctl.grabbing ? 1 : 0, 5, dt);
     const look = calm ? 0 : pointer.x * 0.5;
-    let yaw = Math.PI / 2 + look * (1 - ctl.turn) + ctl.turn * 0.8 * ctl.sackSide + (calm ? 0 : Math.sin(t * 0.6) * 0.08);
-    if (flat > 0.8) yaw = Math.atan2(S.vel.z, -S.vel.x);
+    const FRONT = Math.PI / 2; // facing the camera
+    let yaw = FRONT + look * (1 - ctl.turn) + ctl.turn * 0.8 * ctl.sackSide + (calm ? 0 : Math.sin(t * 0.6) * 0.08);
+    if (flat > 0.8) {
+      // lean toward where he's flying, but keep his face to the camera: never more than ~40° away
+      let travel = Math.atan2(S.vel.z, -S.vel.x) - FRONT;
+      travel = Math.atan2(Math.sin(travel), Math.cos(travel));
+      yaw = FRONT + Math.max(-0.7, Math.min(0.7, travel));
+    }
     let dYaw = yaw - S.yaw; dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
     S.yaw += dYaw * (1 - Math.exp(-dt * 7));
     root.current.rotation.y = S.yaw;
@@ -614,7 +630,8 @@ function Rig({ ctl, layout }) {
     ctl.sackSide = ctl.center.x > 0.5 ? -1 : 1;
     const narrow = size.width / size.height < 0.8;
     ctl.sackScale = narrow ? 0.72 : l.zoom > 1.2 ? 0.78 : 0.82;
-    ctl.sackAt.set(ctl.santaAt.x + ctl.sackSide * (narrow ? 1.9 : 2.6), ctl.santaAt.y - 0.2, ctl.santaAt.z + 0.4);
+    // on a phone the sack sits just behind Santa so it never hides him
+    ctl.sackAt.set(ctl.santaAt.x + ctl.sackSide * (narrow ? 1.9 : 2.6), ctl.santaAt.y - 0.2, ctl.santaAt.z + (narrow ? -0.6 : 0.4));
     ctl.sackMouth.set(ctl.sackAt.x, ctl.sackAt.y + 2.3 * ctl.sackScale, ctl.sackAt.z);
     ctl.fovTan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     ctl.aspect = size.width / size.height;
@@ -622,12 +639,15 @@ function Rig({ ctl, layout }) {
     ctl.santaSpeed = narrow ? 9 : 14;
     // how wide the pile may spread: most of the visible frame around the centre
     ctl.spreadX = Math.min(vw * 0.48, 15);
-    ctl.spreadY = Math.min(vh * 0.42, 9);
+    // ...and never up under the header: the layout can reserve a top margin in px
+    const topW = ((l.top || 0) / size.height) * vh;
+    ctl.spreadY = Math.max(2, Math.min(vh * 0.42, 9, vh / 2 - topW - ctl.center.y - 1.7));
     // presenting spot: in front of the pile, above Santa's head, kept inside the frame
     const fz = 6.6, d = ctl.baseZ - fz;
     const fh = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), fw = fh * (size.width / size.height);
-    ctl.focusFitW = Math.max(2, 2 * (fw / 2 - Math.abs(ctl.center.x)) * 0.7);
-    ctl.focusAt.set(ctl.center.x, Math.min(ctl.center.y + 1.3, fh / 2 - 1.6), fz);
+    ctl.focusFitW = Math.max(2, 2 * (fw / 2 - Math.abs(ctl.center.x)) * (narrow ? 0.66 : 0.7));
+    // the two-line word on a phone is taller: keep it clear of the top edge
+    ctl.focusAt.set(ctl.center.x, Math.min(ctl.center.y + 1.3, fh / 2 - (narrow ? 2.6 : 1.6) - ((l.top || 0) / size.height) * fh), fz);
   }, [size.width, size.height]);
   useFrame(({ pointer }, dt) => {
     const a = 1 - Math.exp(-dt * 3);
@@ -926,13 +946,7 @@ function Celebration({ ctl }) {
     return () => { cancelAnimationFrame(raf); timers.forEach(clearTimeout); removeEventListener('resize', fit); ctl.celebrate = () => {}; };
   }, []);
   return createPortal(
-    <>
-      <canvas ref={cvs} className="ss-confetti" aria-hidden="true" />
-      <div ref={cap} className="ss-finale" aria-hidden="true">
-        <span className="ss-finale-kicker">From all of us · to one of you</span>
-        <span className="ss-finale-title">Secret Santa</span>
-      </div>
-    </>,
+    <canvas ref={cvs} className="ss-confetti" aria-hidden="true" />,
     document.body,
   );
 }
@@ -1041,7 +1055,9 @@ export function mountScene(el, { products = [], layout, intro = true } = {}) {
       const id = 'w' + ++wordSeq;
       xmasId = id;
       const small = Math.min(innerWidth, innerHeight) < 700;
-      store.set({ extraWords: [...store.get().extraWords, { id, text: 'MERRY CHRISTMAS', size: small ? 0.9 : 1.1, fromSack: !ctl.reduced }] });
+      // a tall phone screen gets it on two lines, so it stays big and inside the frame
+      const text = ctl.aspect < 0.8 ? 'MERRY\nCHRISTMAS' : 'MERRY CHRISTMAS';
+      store.set({ extraWords: [...store.get().extraWords, { id, text, size: small ? 0.9 : 1.1, fromSack: !ctl.reduced }] });
       if (ctl.reduced) { ctl.focus = id; ctl.celebrate(true); emit('finale'); return true; }
       if (!(await goHome(2.5))) return false;
       ctl.sackShake = true;

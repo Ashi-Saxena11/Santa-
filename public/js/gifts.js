@@ -10,7 +10,7 @@ export const GUIDE = [
   },
   {
     icon: '🛵', kind: 'dont', title: 'No 10-minute Blinkit dash',
-    text: 'A last-minute quick-commerce order on the 24th screams “I forgot.” Order by 20 Dec so there’s time to personalise and wrap it properly.',
+    text: 'A last-minute quick-commerce order on the 23rd screams “I forgot.” Order by 20 Dec so there’s time to personalise and wrap it properly.',
   },
   {
     icon: '🕵️', kind: 'do', title: 'Read their picks, then stalk responsibly',

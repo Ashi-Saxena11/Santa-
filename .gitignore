@@ -4,3 +4,6 @@ data.json
 server.log
 public/build/
 .vercel/
+.vercel
+.env*
+!.env.example

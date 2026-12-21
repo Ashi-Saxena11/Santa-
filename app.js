@@ -22,8 +22,21 @@ const DEV_LOGIN = (() => {
   const i = v.indexOf(':');
   return v === 'off' || i < 1 ? null : { user: v.slice(0, i).toLowerCase(), pass: v.slice(i + 1) };
 })();
+// The organiser's own sign-in, checked here and never sent to the Beats API: ADMIN_LOGIN="user:password".
+// Works anywhere (local and Vercel). Keep the password in .env / Vercel settings, never in the code.
+const ADMIN_LOGIN = (() => {
+  const v = process.env.ADMIN_LOGIN || '';
+  const i = v.indexOf(':');
+  return i < 1 ? null : { user: v.slice(0, i).trim().toLowerCase(), pass: v.slice(i + 1) };
+})();
+// compare without leaking how much of the password matched
+const sameSecret = (a, b) => {
+  const x = crypto.createHash('sha256').update(String(a)).digest();
+  const y = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y);
+};
 // Secret Santa admins (usernames or employee IDs). Override with ADMIN_USERS="syme001,other".
-const ADMIN_USERS = (process.env.ADMIN_USERS || 'syme001,sdc5962').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+const ADMIN_USERS = (process.env.ADMIN_USERS || 'syme001').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 // ---------- store: opened once per running copy, reused across requests ----------
 let storePromise;
@@ -94,11 +107,11 @@ async function api(req, res, url) {
   await store.refresh();
   const db = store.db;
 
-  async function startSession(user) {
+  async function startSession(user, { join = true } = {}) {
     const token = crypto.randomBytes(24).toString('hex');
     await store.createSession(token, { user, exp: Date.now() + SESSION_TTL });
-    // Logging in before the draw signs you up.
-    if (!db.drawnAt && !db.participants.some((x) => x.id === user.id)) {
+    // Logging in before the draw signs you up (not the organiser's own admin sign-in).
+    if (join && !db.drawnAt && !db.participants.some((x) => x.id === user.id)) {
       await store.addParticipant({ id: user.id, name: user.name, email: user.email, joinedAt: new Date().toISOString(), recipientId: null, revealedAt: null });
     }
     return send(res, 200, { token, user });
@@ -110,6 +123,12 @@ async function api(req, res, url) {
     const username = String(body.username || '').trim();
     const password = String(body.password || '');
     if (!username || !password) return send(res, 400, { message: 'Enter your username and password.' });
+
+    // the organiser's admin sign-in (ADMIN_LOGIN): checked here, not by the Beats API, and not put in the hat
+    if (ADMIN_LOGIN && username.toLowerCase() === ADMIN_LOGIN.user) {
+      if (!sameSecret(password, ADMIN_LOGIN.pass)) return send(res, 401, { message: 'Username or password is incorrect.' });
+      return startSession({ id: 'admin-' + ADMIN_LOGIN.user, name: 'Organiser', email: '', isAdmin: true }, { join: false });
+    }
 
     // optional local test sign-in (DEV_LOGIN), only from this machine
     if (DEV_LOGIN && username.toLowerCase() === DEV_LOGIN.user && password === DEV_LOGIN.pass) {
